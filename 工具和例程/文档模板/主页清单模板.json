@@ -1,0 +1,17 @@
+{
+  "author": "替换为已核对的作者昵称",
+  "handle": "",
+  "homepage": "https://www.douyin.com/user/替换为真实作者标识",
+  "bio": "",
+  "observed_date": "YYYY-MM-DD",
+  "expected": null,
+  "observed_end": false,
+  "posts": [
+    {
+      "id": "替换为完整视频ID的数字字符串",
+      "kind": "video",
+      "pinned": false,
+      "caption": "完整发布原文，包含话题"
+    }
+  ]
+}
