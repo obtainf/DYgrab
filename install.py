@@ -168,9 +168,42 @@ def install_wheels(target, packages):
             raise
 
 
+def register_skill():
+    """Install the user skill only after a successful local speech check."""
+    source = ROOT / ".agents" / "skills" / "dygrab" / "SKILL.md"
+    content = source.read_bytes()
+    dest = Path.home() / ".agents" / "skills" / "dygrab"
+    skill = dest / "SKILL.md"
+    config = dest / "workspace.json"
+    if (dest.resolve() != dest or skill.resolve() != skill or config.resolve() != config
+            or dest.resolve() == source.parent.resolve() or dest.is_relative_to(ROOT)):
+        raise ValueError("用户技能目录路径异常，请将完整仓库放在独立工作区")
+    dest.mkdir(parents=True, exist_ok=True)
+    previous = json.loads(config.read_text("utf8")) if config.exists() else {}
+    if config.exists() and (not isinstance(previous, dict)
+                            or previous.get("managed_by") != "obtainf/DYgrab"):
+        raise ValueError(f"已有其他定位文件，未覆盖 {config}")
+    if skill.exists() and skill.read_bytes() != content:
+        if previous.get("skill_sha256") != digest(skill):
+            raise ValueError(f"已有自定义同名技能，未覆盖 {skill}。请先备份并移开冲突文件。")
+    settings = {"managed_by": "obtainf/DYgrab", "root": str(ROOT),
+                "python": str(Path(sys.executable).resolve()), "skill_sha256": digest(source)}
+    # Stage on the same volume, outside the repository and any project archive.
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        for target, data in ((skill, content), (config, json.dumps(
+                settings, ensure_ascii=False, indent=2).encode("utf8"))):
+            staged = Path(tmp) / target.name
+            staged.write_bytes(data)
+            staged.replace(target)
+    print(f"用户级 Skill 已安装到 {skill}")
+    print(f"工作区 {ROOT}，转写结果保存在 {ROOT / '产物'}")
+    print("现在可以发送 $dygrab 提取这个作者的全部视频 <作者主页链接>")
+
+
 def main():
     parser = argparse.ArgumentParser(description="将本机模型和依赖安装到当前 DYgrab 工作区")
     parser.add_argument("--gpu", action="store_true", help="同时安装 NVIDIA CUDA 12 运行库与 FP32 模型")
+    parser.add_argument("--codex", action="store_true", help="通过中文样例自检后安装用户级 dygrab Skill")
     args = parser.parse_args()
     if (sys.version_info[:2] != (3, 12) or sys.implementation.name != "cpython"
             or sysconfig.get_platform() != "win-amd64"):
@@ -190,6 +223,14 @@ def main():
         fetch(HF + "model.onnx",
               "977016bd9c79f9eb343430b5cc305e07ab64d5212dff41b0dcfa1694bee9a8cb",
               MODELS / FP32 / "model.onnx")
+    if args.codex:
+        command = [sys.executable, "-B", "-X", "utf8", str(TOOLS / "提取工具" / "run.py"),
+                   "doctor", "--smoke"]
+        if args.gpu:
+            command.append("--gpu")
+        subprocess.run(command, check=True, cwd=ROOT)
+        register_skill()
+        return
     print("安装完成。请在仓库根目录运行中文样例自检")
     print(r'python -B -X utf8 ".\工具和例程\提取工具\run.py" doctor --smoke'
           + (" --gpu" if args.gpu else ""))
